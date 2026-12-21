@@ -1,0 +1,61 @@
+# promtool unit tests for the API latency SLO (99% of requests within 500 ms, budget 1%).
+# Same shape as api-availability.test.yml: three healthy days, then a change at T = 72h.
+# "Slow" requests land above the le="0.5" bucket: the count grows but the bucket does not.
+rule_files: [../../rules/slo-rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: everything under 500 ms fires nothing
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+600x4380'
+      - series: 'http_request_duration_seconds_bucket{app="course-api", env="prod", route="courses", method="GET", status="200", le="0.5"}'
+        values: '0+600x4380'
+    alert_rule_test:
+      - { eval_time: 73h, alertname: CourseApiLatencyBurn, exp_alerts: [] }
+    promql_expr_test:
+      - expr: slo:error_budget_remaining:ratio{slo="api-latency"}
+        eval_time: 73h
+        exp_samples: [{ labels: 'slo:error_budget_remaining:ratio{env="prod", slo="api-latency"}', value: 1 }]
+
+  - name: 30% of requests slower than 500 ms pages, and the availability SLO is not involved
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+600x4320 2592600+600x60'
+      - series: 'http_request_duration_seconds_bucket{app="course-api", env="prod", route="courses", method="GET", status="200", le="0.5"}'
+        values: '0+600x4320 2592420+420x60'
+    alert_rule_test:
+      # The 1h window crosses 14.4 x 1% after about 29 minutes of 30% slow requests.
+      - { eval_time: 72h20m, alertname: CourseApiLatencyBurn, exp_alerts: [] }
+      - eval_time: 72h45m
+        alertname: CourseApiLatencyBurn
+        exp_alerts:
+          - exp_labels: { severity: page, slo: api-latency, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: API latency is burning its error budget fast"
+              description: "Error ratio over the long window is 22.88%; the objective allows 1%. Fires on 1h/5m at 14.4x, 6h/30m at 6x of the 30d budget."
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/api-latency-burn.md
+              dashboard: https://grafana.demos.bitsaway.com/d/slo-overview?var-env=prod
+      - { eval_time: 72h45m, alertname: CourseApiAvailabilityBurn, exp_alerts: [] }
+
+  - name: 4% slow requests (4x) open a ticket after about 18 hours and never page
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+600x4320 2592600+600x1200'
+      - series: 'http_request_duration_seconds_bucket{app="course-api", env="prod", route="courses", method="GET", status="200", le="0.5"}'
+        values: '0+600x4320 2592576+576x1200'
+    alert_rule_test:
+      - { eval_time: 78h, alertname: CourseApiLatencyBurn, exp_alerts: [] }
+      - { eval_time: 89h, alertname: CourseApiLatencyBurn, exp_alerts: [] }
+      - eval_time: 91h
+        alertname: CourseApiLatencyBurn
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: api-latency, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: API latency is burning its error budget steadily"
+              description: "Error ratio over the long window is 3.167%; the objective allows 1%. Fires on 1d/2h at 3x, 3d/6h at 1x of the 30d budget."
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/api-latency-burn.md
+              dashboard: https://grafana.demos.bitsaway.com/d/slo-overview?var-env=prod

@@ -1,0 +1,46 @@
+# promtool unit tests for the web availability SLO (99.5% at the ingress, budget 0.5%).
+# Traefik names a Kubernetes Ingress backend <namespace>-<service>-<port>@kubernetes; the SLI takes
+# env from the namespace (course-prod, course-dev) and must ignore the API's backend.
+rule_files: [../../rules/slo-rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: env comes from the Traefik service name, and API backend errors do not count
+    interval: 1m
+    input_series:
+      - series: 'traefik_service_requests_total{service="course-prod-course-course-platform-web-http@kubernetes", code="200", method="GET", protocol="http"}'
+        values: '0+600x4380'
+      - series: 'traefik_service_requests_total{service="course-dev-course-course-platform-web-http@kubernetes", code="200", method="GET", protocol="http"}'
+        values: '0+60x4380'
+      - series: 'traefik_service_requests_total{service="course-prod-course-course-platform-api-http@kubernetes", code="503", method="GET", protocol="http"}'
+        values: '0+600x4380'
+    alert_rule_test:
+      - { eval_time: 73h, alertname: CourseWebAvailabilityBurn, exp_alerts: [] }
+    promql_expr_test:
+      - expr: slo:sli_error:ratio_rate1h{slo="web-availability"}
+        eval_time: 73h
+        exp_samples:
+          - { labels: 'slo:sli_error:ratio_rate1h{env="dev", slo="web-availability"}', value: 0 }
+          - { labels: 'slo:sli_error:ratio_rate1h{env="prod", slo="web-availability"}', value: 0 }
+      - expr: slo:sli_requests:rate5m{slo="web-availability", env="prod"}
+        eval_time: 73h
+        exp_samples: [{ labels: 'slo:sli_requests:rate5m{env="prod", slo="web-availability"}', value: 10 }]
+
+  - name: half of the page requests failing pages for prod
+    interval: 1m
+    input_series:
+      - series: 'traefik_service_requests_total{service="course-prod-course-course-platform-web-http@kubernetes", code="200", method="GET", protocol="http"}'
+        values: '0+600x4320 2592300+300x60'
+      - series: 'traefik_service_requests_total{service="course-prod-course-course-platform-web-http@kubernetes", code="502", method="GET", protocol="http"}'
+        values: '0x4320 300+300x60'
+    alert_rule_test:
+      - { eval_time: 72h5m, alertname: CourseWebAvailabilityBurn, exp_alerts: [] }
+      - eval_time: 72h15m
+        alertname: CourseWebAvailabilityBurn
+        exp_alerts:
+          - exp_labels: { severity: page, slo: web-availability, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: Web availability is burning its error budget fast"
+              description: "Error ratio over the long window is 12.53%; the objective allows 0.5%. Fires on 1h/5m at 14.4x, 6h/30m at 6x of the 30d budget."
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/web-availability-burn.md
+              dashboard: https://grafana.demos.bitsaway.com/d/slo-overview?var-env=prod

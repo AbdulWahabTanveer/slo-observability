@@ -1,0 +1,159 @@
+# promtool unit tests for the API availability SLO (99.9%, budget 0.1%).
+# Run with `make test-rules`. Traffic is 10 requests/s (600 a minute). Scenarios that involve
+# ticket alerts start with three healthy days, so the 1d and 3d windows have history, and the
+# change happens at T = 72h (4320m).
+rule_files: [../../rules/slo-rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: healthy traffic fires nothing and leaves the budget untouched
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+600x120'
+    alert_rule_test:
+      - { eval_time: 2h, alertname: CourseApiAvailabilityBurn, exp_alerts: [] }
+    promql_expr_test:
+      # No 5xx series exists at all; the SLI must read 0, not "no data".
+      - expr: slo:sli_error:ratio_rate1h{slo="api-availability"}
+        eval_time: 2h
+        exp_samples: [{ labels: 'slo:sli_error:ratio_rate1h{env="prod", slo="api-availability"}', value: 0 }]
+      - expr: slo:error_budget_remaining:ratio{slo="api-availability"}
+        eval_time: 2h
+        exp_samples: [{ labels: 'slo:error_budget_remaining:ratio{env="prod", slo="api-availability"}', value: 1 }]
+
+  - name: steady 0.05% errors spend half of the budget and alert nobody
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+599.7x1440'
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="500"}'
+        values: '0+0.3x1440'
+    alert_rule_test:
+      - { eval_time: 24h, alertname: CourseApiAvailabilityBurn, exp_alerts: [] }
+    promql_expr_test:
+      # Rounded: rate() extrapolation leaves noise in the 13th digit.
+      - expr: round(slo:sli_error:ratio_rate30d{slo="api-availability"}, 0.000001)
+        eval_time: 24h
+        exp_samples: [{ labels: '{env="prod", slo="api-availability"}', value: 0.0005 }]
+      - expr: round(slo:error_budget_remaining:ratio{slo="api-availability"}, 0.001)
+        eval_time: 24h
+        exp_samples: [{ labels: '{env="prod", slo="api-availability"}', value: 0.5 }]
+
+  - name: fast burn (20% of requests fail) pages within minutes and opens no ticket
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+600x4320 2592480+480x60'
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="500"}'
+        values: '0x4320 120+120x60'
+    alert_rule_test:
+      # The 1h window needs about 4.3 minutes of 20% errors to cross 14.4 x 0.1%, then `for: 2m`.
+      - { eval_time: 72h3m, alertname: CourseApiAvailabilityBurn, exp_alerts: [] }
+      # One alert only: the page. The 1d window (0.2%) is still under the ticket's 3 x 0.1%.
+      - eval_time: 72h15m
+        alertname: CourseApiAvailabilityBurn
+        exp_alerts:
+          - exp_labels: { severity: page, slo: api-availability, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: API availability is burning its error budget fast"
+              description: "Error ratio over the long window is 5.004%; the objective allows 0.1%. Fires on 1h/5m at 14.4x, 6h/30m at 6x of the 30d budget."
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/api-availability-burn.md
+              dashboard: https://grafana.demos.bitsaway.com/d/slo-overview?var-env=prod
+
+  - name: a five-minute outage pages, clears once the short windows are clean, and leaves a ticket
+    interval: 1m
+    input_series:
+      # 100% errors from T to T+5m, then healthy again. 3000 failed requests are 11.6% of the
+      # 30-day budget (25,920 at this traffic): worth a follow-up, so the ticket stays open.
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+600x4320 2592000x4 2592600+600x60'
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="500"}'
+        values: '0x4320 600+600x4 3000x60'
+    alert_rule_test:
+      - eval_time: 72h8m
+        alertname: CourseApiAvailabilityBurn
+        exp_alerts:
+          - exp_labels: { severity: page, slo: api-availability, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: API availability is burning its error budget fast"
+              description: "Error ratio over the long window is 8.345%; the objective allows 0.1%. Fires on 1h/5m at 14.4x, 6h/30m at 6x of the 30d budget."
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/api-availability-burn.md
+              dashboard: https://grafana.demos.bitsaway.com/d/slo-overview?var-env=prod
+      # The 5m window is clean from T+10m, but the 30m window of the 6h/30m pair still holds the
+      # outage until T+35m. The ticket is firing too; Alertmanager holds it back while the page fires.
+      - eval_time: 72h20m
+        alertname: CourseApiAvailabilityBurn
+        exp_alerts:
+          - exp_labels: { severity: page, slo: api-availability, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: API availability is burning its error budget fast"
+              description: "Error ratio over the long window is 1.389%; the objective allows 0.1%. Fires on 1h/5m at 14.4x, 6h/30m at 6x of the 30d budget."
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/api-availability-burn.md
+              dashboard: https://grafana.demos.bitsaway.com/d/slo-overview?var-env=prod
+          - exp_labels: { severity: ticket, slo: api-availability, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: API availability is burning its error budget steadily"
+              description: "Error ratio over the long window is 0.3472%; the objective allows 0.1%. Fires on 1d/2h at 3x, 3d/6h at 1x of the 30d budget."
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/api-availability-burn.md
+              dashboard: https://grafana.demos.bitsaway.com/d/slo-overview?var-env=prod
+      - eval_time: 72h40m
+        alertname: CourseApiAvailabilityBurn
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: api-availability, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: API availability is burning its error budget steadily"
+              description: "Error ratio over the long window is 0.3472%; the objective allows 0.1%. Fires on 1d/2h at 3x, 3d/6h at 1x of the 30d budget."
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/api-availability-burn.md
+              dashboard: https://grafana.demos.bitsaway.com/d/slo-overview?var-env=prod
+    promql_expr_test:
+      # Both page long windows are still far over their factors at T+40m. Without the short windows
+      # the page would go on for hours about an outage that ended at T+5m.
+      - expr: slo:sli_error:ratio_rate1h{slo="api-availability"} > bool (14.4 * 0.001)
+        eval_time: 72h40m
+        exp_samples: [{ labels: '{env="prod", slo="api-availability"}', value: 1 }]
+      - expr: slo:sli_error:ratio_rate6h{slo="api-availability"} > bool (6 * 0.001)
+        eval_time: 72h40m
+        exp_samples: [{ labels: '{env="prod", slo="api-availability"}', value: 1 }]
+
+  - name: slow burn (0.5% errors, 5x) opens a ticket after about 14 hours and never pages
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+600x4320 2592597+597x1000'
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="500"}'
+        values: '0x4320 3+3x1000'
+    alert_rule_test:
+      # 5x is under both page factors (14.4x and 6x), so the 5m and 1h windows never matter here.
+      - { eval_time: 73h, alertname: CourseApiAvailabilityBurn, exp_alerts: [] }
+      # The 1d window needs 14.4 hours at 0.5% to average 0.3%; the 3d window gets to 0.1% at the same time.
+      - { eval_time: 84h, alertname: CourseApiAvailabilityBurn, exp_alerts: [] }
+      - eval_time: 88h
+        alertname: CourseApiAvailabilityBurn
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: api-availability, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: API availability is burning its error budget steadily"
+              description: "Error ratio over the long window is 0.3333%; the objective allows 0.1%. Fires on 1d/2h at 3x, 3d/6h at 1x of the 30d budget."
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/api-availability-burn.md
+              dashboard: https://grafana.demos.bitsaway.com/d/slo-overview?var-env=prod
+
+  - name: errors in dev alert with env=dev; prod stays quiet
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+600x4380'
+      - series: 'http_request_duration_seconds_count{app="course-api", env="dev", route="courses", method="GET", status="200"}'
+        values: '0+600x4320 2592480+480x60'
+      - series: 'http_request_duration_seconds_count{app="course-api", env="dev", route="courses", method="GET", status="500"}'
+        values: '0x4320 120+120x60'
+    alert_rule_test:
+      - eval_time: 72h15m
+        alertname: CourseApiAvailabilityBurn
+        exp_alerts:
+          - exp_labels: { severity: page, slo: api-availability, service: course-platform, env: dev }
+            exp_annotations:
+              summary: "dev: API availability is burning its error budget fast"
+              description: "Error ratio over the long window is 5.004%; the objective allows 0.1%. Fires on 1h/5m at 14.4x, 6h/30m at 6x of the 30d budget."
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/api-availability-burn.md
+              dashboard: https://grafana.demos.bitsaway.com/d/slo-overview?var-env=dev

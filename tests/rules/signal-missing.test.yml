@@ -1,0 +1,43 @@
+# promtool unit tests for SLOSignalMissing: a production SLO with no data cannot alert, so that pages.
+rule_files: [../../rules/slo-rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: the API stops reporting; both API SLOs page after 10 minutes, web keeps its data
+    interval: 1m
+    input_series:
+      # The API's series end at 60m (pods gone, or the scrape broke). Traefik still serves the web app.
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+600x60'
+      - series: 'http_request_duration_seconds_bucket{app="course-api", env="prod", route="courses", method="GET", status="200", le="0.5"}'
+        values: '0+600x60'
+      - series: 'traefik_service_requests_total{service="course-prod-course-course-platform-web-http@kubernetes", code="200", method="GET", protocol="http"}'
+        values: '0+600x120'
+    alert_rule_test:
+      - { eval_time: 60m, alertname: SLOSignalMissing, exp_alerts: [] }
+      - { eval_time: 70m, alertname: SLOSignalMissing, exp_alerts: [] }
+      - eval_time: 80m
+        alertname: SLOSignalMissing
+        exp_alerts:
+          - exp_labels: { severity: page, slo: api-availability, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: no data for the API availability SLO"
+              description: 'slo:sli_requests:rate5m{slo="api-availability"} has had no samples for 10m, so the burn-rate alerts for this SLO cannot fire. Either the service is down or it is no longer scraped.'
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/slo-signal-missing.md
+          - exp_labels: { severity: page, slo: api-latency, service: course-platform, env: prod }
+            exp_annotations:
+              summary: "prod: no data for the API latency SLO"
+              description: 'slo:sli_requests:rate5m{slo="api-latency"} has had no samples for 10m, so the burn-rate alerts for this SLO cannot fire. Either the service is down or it is no longer scraped.'
+              runbook_url: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks/slo-signal-missing.md
+
+  - name: dev going quiet is not an alert
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{app="course-api", env="prod", route="courses", method="GET", status="200"}'
+        values: '0+600x120'
+      - series: 'http_request_duration_seconds_count{app="course-api", env="dev", route="courses", method="GET", status="200"}'
+        values: '0+60x30'
+      - series: 'traefik_service_requests_total{service="course-prod-course-course-platform-web-http@kubernetes", code="200", method="GET", protocol="http"}'
+        values: '0+600x120'
+    alert_rule_test:
+      - { eval_time: 100m, alertname: SLOSignalMissing, exp_alerts: [] }
