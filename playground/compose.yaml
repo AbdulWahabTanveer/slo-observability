@@ -1,0 +1,53 @@
+# A local playground: the real rules, dashboards and Alertmanager routing, fed by a traffic simulator
+# you can break on purpose. `make playground-up`, then `node tools/burn/burn.mjs fast-burn`.
+# See docs/game-day.md. Ports are bound to 127.0.0.1 only.
+name: slo-playground
+
+services:
+  simulator:
+    image: node:24.24.0-alpine
+    command: ["node", "/tools/simulator.mjs"]
+    environment: { PORT: "9300", ENVS: "prod,dev", RPS: "5" }
+    volumes: ["../tools/burn:/tools:ro"]
+    ports: ["127.0.0.1:9300:9300"]
+
+  sink:
+    image: node:24.24.0-alpine
+    command: ["node", "/tools/sink.mjs"]
+    volumes: ["../tools/burn:/tools:ro"]
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../rules:/etc/prometheus/rules:ro
+    ports: ["127.0.0.1:9090:9090"]
+    depends_on: [simulator, alertmanager]
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    volumes:
+      - ../alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./secrets:/etc/alertmanager/secrets:ro
+    ports: ["127.0.0.1:9093:9093"]
+    depends_on: [sink]
+
+  grafana:
+    image: grafana/grafana:12.3.1   # what the grafana chart 10.5.15 runs on the live box
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/slo-overview.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus]
