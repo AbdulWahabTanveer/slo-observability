@@ -1,0 +1,11 @@
+# Route tests: <expected receivers, comma-separated> | <alert labels>. Run by scripts/test-alertmanager.sh
+# with `amtool config routes test`. Every alert the rules can produce should have a line here.
+pager,chat      | alertname=CourseApiAvailabilityBurn severity=page slo=api-availability env=prod service=course-platform
+pager,chat      | alertname=CourseWebAvailabilityBurn severity=page slo=web-availability env=prod service=course-platform
+pager,chat      | alertname=SLOSignalMissing severity=page slo=api-latency env=prod service=course-platform
+chat            | alertname=CourseApiAvailabilityBurn severity=page slo=api-availability env=dev service=course-platform
+chat            | alertname=CourseApiLatencyBurn severity=page slo=api-latency env=staging service=course-platform
+tickets         | alertname=CourseApiLatencyBurn severity=ticket slo=api-latency env=prod service=course-platform
+tickets         | alertname=CourseApiAvailabilityBurn severity=ticket slo=api-availability env=dev service=course-platform
+tickets         | alertname=SomethingUnlabelled
+deadmans-switch | alertname=Watchdog severity=none

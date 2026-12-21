@@ -1,0 +1,70 @@
+# Alert routing for the SLO alerts. Checked by `make test-alertmanager` (amtool check-config and the
+# route tests in routes.test). The live k3s demo runs no Alertmanager; this is the config for a
+# cluster that does (kube-prometheus-stack takes it as `alertmanager.config`), and the playground.
+#
+# Receivers are Alertmanager webhooks, which PagerDuty, Opsgenie, incident.io, Grafana OnCall and
+# most ticket bridges accept. URLs are read from files mounted from a Secret, never from Git.
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: tickets
+  group_by: [alertname, slo, env]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+  routes:
+    # The Watchdog alert (always firing, shipped with kube-prometheus-stack) proves the whole alert
+    # path works. The dead man's switch service pages someone when it stops arriving.
+    - receiver: deadmans-switch
+      matchers: [alertname="Watchdog"]
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
+
+    # Production pages wake someone up, and also post to chat so everyone sees the incident.
+    - receiver: pager
+      matchers: [severity="page", env="prod"]
+      group_wait: 10s
+      repeat_interval: 1h
+      continue: true
+    - receiver: chat
+      matchers: [severity="page", env="prod"]
+
+    # A fast burn outside prod is worth knowing about, not worth waking up for.
+    - receiver: chat
+      matchers: [severity="page"]
+
+    # Slow burns become tickets for working hours, wherever they come from.
+    - receiver: tickets
+      matchers: [severity="ticket"]
+      repeat_interval: 24h
+
+inhibit_rules:
+  # While an SLO pages, its ticket for the same environment is noise: the incident covers it.
+  # When the page clears the ticket is still firing and gets sent, so the follow-up is not lost.
+  - source_matchers: [severity="page"]
+    target_matchers: [severity="ticket"]
+    equal: [slo, env]
+  # If the SLO has no data, burn-rate alerts on it cannot be trusted either way.
+  - source_matchers: [alertname="SLOSignalMissing"]
+    target_matchers: [alertname=~"Course.+Burn"]
+    equal: [slo, env]
+
+receivers:
+  - name: pager
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/pager-url
+        send_resolved: true
+  - name: chat
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/chat-url
+        send_resolved: true
+  - name: tickets
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/tickets-url
+        send_resolved: false
+  - name: deadmans-switch
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/deadmans-switch-url
+        send_resolved: false
