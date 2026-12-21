@@ -1,0 +1,10 @@
+version: 2
+updates:
+  - { package-ecosystem: npm, directory: /, schedule: { interval: weekly } }
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }
+  # Playground images. Prometheus and Grafana follow what the live box's charts run, so take their
+  # updates together with the chart bumps in eks-gitops-platform; Node stays on the LTS line.
+  - package-ecosystem: docker-compose
+    directory: /playground
+    schedule: { interval: weekly }
+    ignore: [{ dependency-name: node, update-types: [version-update:semver-major] }]

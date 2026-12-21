@@ -1,0 +1,82 @@
+name: ci
+
+# Every pull request and push proves the SLOs end to end: the spec generates exactly the committed
+# files, promtool parses the rules and runs the burn-rate unit tests, amtool checks the routing,
+# the Kubernetes manifests match their schemas, and the live overlay renders with the live box's charts.
+# The tool images are pinned in scripts/tools.sh, so CI and `make ci` run the same versions.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    name: Spec, generator and drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Generator and simulator unit tests
+        run: npm test
+      - name: Generated files match the spec
+        run: npm run check
+      - name: Shell scripts
+        run: shellcheck -x scripts/*.sh
+      - name: Playground compose file
+        run: docker compose -f playground/compose.yaml config -q
+
+  rules:
+    name: promtool (check and unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Check rules, run every tests/rules file, parse every dashboard query
+        run: scripts/test-rules.sh
+
+  alertmanager:
+    name: amtool (config and routes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/test-alertmanager.sh
+
+  kubernetes:
+    name: PrometheusRule and dashboard ConfigMap (kubeconform)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/validate-k8s.sh
+
+  live:
+    name: Live overlay on the live charts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: prometheus 31.3.1 and grafana 10.5.15 with the overlay only
+        run: scripts/validate-live.sh
+      - name: Check out the live values from eks-gitops-platform
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AbdulWahabTanveer/eks-gitops-platform
+          path: .out/eks-gitops-platform
+          sparse-checkout: platform/live
+          persist-credentials: false
+      - name: The same, layered on the live box's current values
+        run: scripts/validate-live.sh
+        env: { LIVE_BASE: .out/eks-gitops-platform/platform/live }
