@@ -1,0 +1,81 @@
+# Service level objectives for the course platform (github.com/AbdulWahabTanveer/eks-gitops-platform).
+#
+# This file is the only place an objective, a threshold or an alert window is written down.
+# `npm run generate` turns it into everything else: Prometheus rules, PrometheusRule objects,
+# Grafana dashboards, the live overlay and docs/slo-catalog.md. CI fails if any of those drift.
+#
+# SLI queries:
+# - `total` counts every eligible event; `errors` counts bad ones, or `good` counts good ones
+#   (the generator uses total - good). Give exactly one of `errors` and `good`.
+# - Each query is grouped `by (env)` and uses `{{.window}}` where the rate window goes.
+#   The generator fills in 5m, 30m, 1h, 2h and 6h; longer windows are averaged from the 5m rates.
+
+service: course-platform
+period: 30d
+
+links:
+  runbooks: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks
+  dashboard: https://grafana.demos.bitsaway.com/d/slo-overview
+
+# A production SLO that stops receiving data is blind, so it pages after this long.
+# Other environments are allowed to go quiet (nobody uses dev at night).
+signal:
+  envs: [prod]
+  for: 10m
+
+# Multi-window, multi-burn-rate alerts (Google SRE workbook, chapter 5). A window pair fires when
+# both the long and the short window burn faster than `factor` times the budget rate.
+# See docs/adr/0003-burn-rate-windows.md.
+alerting:
+  page:
+    for: 2m
+    windows:
+      - { long: 1h, short: 5m, factor: 14.4 }  # 2% of a 30-day budget in an hour
+      - { long: 6h, short: 30m, factor: 6 }    # 5% in six hours
+  ticket:
+    for: 15m
+    windows:
+      - { long: 1d, short: 2h, factor: 3 }     # 10% in a day
+      - { long: 3d, short: 6h, factor: 1 }     # 10% in three days, the budget's own pace
+
+slos:
+  - name: api-availability
+    title: API availability
+    alert: CourseApiAvailabilityBurn
+    runbook: api-availability-burn.md
+    objective: 99.9
+    description: >-
+      Share of API requests that do not fail with a 5xx, measured by the API itself.
+      Health, readiness and metrics endpoints are not recorded by the API, so probes do not count.
+    sli:
+      total: sum by (env) (rate(http_request_duration_seconds_count{app="course-api"}[{{.window}}]))
+      errors: sum by (env) (rate(http_request_duration_seconds_count{app="course-api", status=~"5.."}[{{.window}}]))
+
+  - name: api-latency
+    title: API latency
+    alert: CourseApiLatencyBurn
+    runbook: api-latency-burn.md
+    objective: 99
+    description: >-
+      Share of API requests answered within 500 ms, measured by the API's own histogram.
+      500 ms is a bucket boundary, so the count is exact rather than interpolated.
+    sli:
+      total: sum by (env) (rate(http_request_duration_seconds_count{app="course-api"}[{{.window}}]))
+      good: sum by (env) (rate(http_request_duration_seconds_bucket{app="course-api", le="0.5"}[{{.window}}]))
+
+  - name: web-availability
+    title: Web availability
+    alert: CourseWebAvailabilityBurn
+    runbook: web-availability-burn.md
+    objective: 99.5
+    description: >-
+      Share of page requests to the web front end that Traefik answers without a 5xx. Measured at
+      the ingress, so it also counts requests that never reached a pod. The env label comes from
+      the Traefik service name, <namespace>-<service>-<port>@kubernetes.
+    sli:
+      total: >-
+        sum by (env) (label_replace(rate(traefik_service_requests_total{service=~"course-[a-z]+-.+-web-.+@kubernetes"}[{{.window}}]),
+        "env", "$1", "service", "course-([a-z]+)-.+"))
+      errors: >-
+        sum by (env) (label_replace(rate(traefik_service_requests_total{service=~"course-[a-z]+-.+-web-.+@kubernetes", code=~"5.."}[{{.window}}]),
+        "env", "$1", "service", "course-([a-z]+)-.+"))
