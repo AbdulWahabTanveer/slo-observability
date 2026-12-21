@@ -35,7 +35,7 @@ node tools/burn/burn.mjs fast-burn
 | `db-down` | every API request fails | Both availability SLOs page within about 2 minutes. |
 | `latency` | 30% of API requests take 800 ms more | `CourseApiLatencyBurn` pages. Availability stays green. |
 | `web-outage` | half of the pages fail at the ingress | Only `CourseWebAvailabilityBurn` pages; the API's SLOs stay green, which is the case for measuring at the edge. |
-| `slow-burn` | 0.5% of API requests fail | In a fresh playground, a ticket after about 15 minutes (see below). On a Prometheus with days of history it would take about 14 hours, as the [unit test](../tests/rules/api-availability.test.yml) shows. |
+| `slow-burn` | 0.5% of API requests fail | In a fresh playground, a ticket after 15 to 20 minutes (see below). 5x is close to the 6x page line, so the simulator's random noise can briefly push the 6h/30m pair over it as well. On a Prometheus with days of history the ticket takes about 14 hours, as the [unit test](../tests/rules/api-availability.test.yml) shows. |
 | any, with `--env dev` | the same, in dev | The alert has `env=dev` and goes to `chat` only. Nobody is paged. |
 
 After `heal`, the page clears once the short windows are clean (5 minutes for the 1h/5m pair, 30 for 6h/30m), while the long windows on the dashboard still show what was spent.
