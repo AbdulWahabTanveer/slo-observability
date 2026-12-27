@@ -1,5 +1,4 @@
-// Builds the Grafana "SLO overview" dashboard from the spec. Every query reads the recorded
-// slo:* series, so the dashboard costs a handful of series lookups however much traffic there is.
+// Every query reads the recorded slo:* series, never the raw metrics, to keep the dashboard cheap.
 import { budgetOf } from './spec.js';
 import { windowsOf } from './rules.js';
 

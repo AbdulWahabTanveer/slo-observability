@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Validates the Kubernetes manifests in deploy/kubernetes: the ConfigMap against the Kubernetes
-# schema and the PrometheusRule against its CRD schema from the public catalog. Missing schemas
-# fail here (no -ignore-missing-schemas): both kinds are expected to be known.
-# Used by CI and `make validate-k8s`. Needs Docker and network access for the schemas.
 set -euo pipefail
 # shellcheck source=scripts/tools.sh
 source "$(dirname "$0")/tools.sh"

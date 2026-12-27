@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Traffic simulator for the playground. It generates requests in-process, with no real HTTP calls, and
-// exposes the same series the course platform does, so the real SLO rules and dashboards work on it:
+// Makes up traffic in-process and exposes the series the course platform does:
 //   http_request_duration_seconds{app="course-api", env, route, method, status}   (prom-client, API)
 //   traefik_service_requests_total{service="course-<env>-...-web-http@kubernetes", code, ...}   (Traefik)
 // Faults are switched on over HTTP (tools/burn/burn.mjs does it for you):
@@ -8,8 +7,6 @@
 //   PUT    /faults/<env>              {"api": {"errorRate": 0.2, "slowRate": 0, "slowMs": 800},
 //                                      "web": {"errorRate": 0}, "minutes": 30}
 //   DELETE /faults                    clear everything
-// A failing API also fails the web pages that call it, as in the real app.
-// No dependencies; Node.js 24.
 import { createServer } from 'node:http';
 
 const PORT = Number(process.env.PORT ?? 9300);
@@ -63,7 +60,7 @@ function apiRequest(env) {
 
 function webRequest(env) {
   const f = active(env).web ?? {};
-  const api = apiRequest(env); // every page render calls the API once
+  const api = apiRequest(env); // pages call the API, so its failures show up here too
   const failed = api.failed || Math.random() < (f.errorRate ?? 0);
   const code = failed ? '502' : '200';
   const service = `course-${env}-course-course-platform-web-http@kubernetes`;

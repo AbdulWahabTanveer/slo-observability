@@ -1,9 +1,5 @@
-# Alert routing for the SLO alerts. Checked by `make test-alertmanager` (amtool check-config and the
-# route tests in routes.test). The live k3s demo runs no Alertmanager; this is the config for a
-# cluster that does (kube-prometheus-stack takes it as `alertmanager.config`), and the playground.
-#
-# Receivers are Alertmanager webhooks, which PagerDuty, Opsgenie, incident.io, Grafana OnCall and
-# most ticket bridges accept. URLs are read from files mounted from a Secret, never from Git.
+# Used by the playground. The live server has no Alertmanager. For kube-prometheus-stack, set it as
+# `alertmanager.config` and mount the URL files from a Secret.
 global:
   resolve_timeout: 5m
 
@@ -14,15 +10,14 @@ route:
   group_interval: 5m
   repeat_interval: 12h
   routes:
-    # The Watchdog alert (always firing, shipped with kube-prometheus-stack) proves the whole alert
-    # path works. The dead man's switch service pages someone when it stops arriving.
+    # Watchdog always fires (kube-prometheus-stack ships it). The service behind this receiver
+    # pages when it stops arriving, which means alerting itself is broken.
     - receiver: deadmans-switch
       matchers: [alertname="Watchdog"]
       group_wait: 0s
       group_interval: 1m
       repeat_interval: 1m
 
-    # Production pages wake someone up, and also post to chat so everyone sees the incident.
     - receiver: pager
       matchers: [severity="page", env="prod"]
       group_wait: 10s
@@ -31,22 +26,19 @@ route:
     - receiver: chat
       matchers: [severity="page", env="prod"]
 
-    # A fast burn outside prod is worth knowing about, not worth waking up for.
+    # Outside prod, nobody gets woken up.
     - receiver: chat
       matchers: [severity="page"]
 
-    # Slow burns become tickets for working hours, wherever they come from.
     - receiver: tickets
       matchers: [severity="ticket"]
       repeat_interval: 24h
 
 inhibit_rules:
-  # While an SLO pages, its ticket for the same environment is noise: the incident covers it.
-  # When the page clears the ticket is still firing and gets sent, so the follow-up is not lost.
+  # The ticket still goes out once the page clears.
   - source_matchers: [severity="page"]
     target_matchers: [severity="ticket"]
     equal: [slo, env]
-  # If the SLO has no data, burn-rate alerts on it cannot be trusted either way.
   - source_matchers: [alertname="SLOSignalMissing"]
     target_matchers: [alertname=~"Course.+Burn"]
     equal: [slo, env]

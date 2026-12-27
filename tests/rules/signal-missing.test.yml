@@ -1,4 +1,3 @@
-# promtool unit tests for SLOSignalMissing: a production SLO with no data cannot alert, so that pages.
 rule_files: [../../rules/slo-rules.yml]
 evaluation_interval: 1m
 

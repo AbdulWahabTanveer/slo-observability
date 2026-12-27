@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-// Burns an error budget on purpose in the playground, by switching on a fault in the simulator.
 //   node tools/burn/burn.mjs <scenario> [--env prod] [--minutes 30] [--url http://localhost:9300]
 //   node tools/burn/burn.mjs status | heal
-// What each scenario should do with the rules in rules/slo-rules.yml is in docs/game-day.md.
+// What to expect from each: docs/game-day.md.
 const SCENARIOS = {
   'fast-burn': { what: '20% of API requests fail', api: { errorRate: 0.2 } },
   'slow-burn': { what: '0.5% of API requests fail (5x the budget rate)', api: { errorRate: 0.005 } },

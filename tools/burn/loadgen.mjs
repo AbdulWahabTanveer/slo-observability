@@ -1,9 +1,6 @@
 #!/usr/bin/env node
-// Gentle synthetic traffic against a real deployment of the course platform, so a quiet environment
-// still has enough requests for its SLIs to mean something (see docs/adr/0002, "low traffic").
-// Read-only: it only sends GETs for the home page, the course list and one course page.
+// A trickle of GETs, so a quiet environment has enough requests for its SLIs to mean something.
 //   node tools/burn/loadgen.mjs --base https://course-dev.demos.bitsaway.com [--rps 0.5] [--minutes 10]
-// Prints one line a minute: requests, 5xx, and the slowest response.
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
   const i = args.indexOf(`--${name}`);

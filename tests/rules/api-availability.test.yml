@@ -1,7 +1,5 @@
-# promtool unit tests for the API availability SLO (99.9%, budget 0.1%).
-# Run with `make test-rules`. Traffic is 10 requests/s (600 a minute). Scenarios that involve
-# ticket alerts start with three healthy days, so the 1d and 3d windows have history, and the
-# change happens at T = 72h (4320m).
+# Traffic is 10 requests/s. Most scenarios start with three healthy days so the 1d and 3d windows
+# have history, and things break at T = 72h (4320m).
 rule_files: [../../rules/slo-rules.yml]
 evaluation_interval: 1m
 

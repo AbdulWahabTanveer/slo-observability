@@ -1,7 +1,5 @@
 # shellcheck shell=bash
-# Sourced by the other scripts: pinned tool images, run through Docker so nothing needs installing.
-# Works on Linux, macOS and Git Bash on Windows (where Docker needs a Windows path and no path mangling).
-# Bump a version here and in .github/workflows/ci.yml together.
+# Sourced by the other scripts. The pwd -W and MSYS_NO_PATHCONV parts are for Git Bash on Windows.
 PROM_IMAGE="prom/prometheus:v3.17.0"          # same Prometheus as the prometheus chart 31.3.1 runs
 ALERTMANAGER_IMAGE="prom/alertmanager:v0.35.1"
 KUBECONFORM_IMAGE="ghcr.io/yannh/kubeconform:v0.8.0-alpine"

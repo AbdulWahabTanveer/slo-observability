@@ -1,14 +1,7 @@
-# Service level objectives for the course platform (github.com/AbdulWahabTanveer/eks-gitops-platform).
+# Run `npm run generate` after changing this file.
 #
-# This file is the only place an objective, a threshold or an alert window is written down.
-# `npm run generate` turns it into everything else: Prometheus rules, PrometheusRule objects,
-# Grafana dashboards, the live overlay and docs/slo-catalog.md. CI fails if any of those drift.
-#
-# SLI queries:
-# - `total` counts every eligible event; `errors` counts bad ones, or `good` counts good ones
-#   (the generator uses total - good). Give exactly one of `errors` and `good`.
-# - Each query is grouped `by (env)` and uses `{{.window}}` where the rate window goes.
-#   The generator fills in 5m, 30m, 1h, 2h and 6h; longer windows are averaged from the 5m rates.
+# Each SLI has a `total` query and either `errors` or `good`, grouped by (env), with {{.window}}
+# where the rate window goes.
 
 service: course-platform
 period: 30d
@@ -17,15 +10,13 @@ links:
   runbooks: https://github.com/AbdulWahabTanveer/slo-observability/blob/main/docs/runbooks
   dashboard: https://grafana.demos.bitsaway.com/d/slo-overview
 
-# A production SLO that stops receiving data is blind, so it pages after this long.
-# Other environments are allowed to go quiet (nobody uses dev at night).
+# These environments page when an SLO has no data for this long. Dev is allowed to go quiet.
 signal:
   envs: [prod]
   for: 10m
 
-# Multi-window, multi-burn-rate alerts (Google SRE workbook, chapter 5). A window pair fires when
-# both the long and the short window burn faster than `factor` times the budget rate.
-# See docs/adr/0003-burn-rate-windows.md.
+# From chapter 5 of the Google SRE workbook. Both windows of a pair have to burn faster than
+# `factor`. See docs/decisions.md.
 alerting:
   page:
     for: 2m

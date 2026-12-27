@@ -1,5 +1,4 @@
-# Everything CI does, runnable locally. Needs Node.js 24 and Docker; every other tool
-# (promtool, amtool, kubeconform, helm) runs from a pinned image, see scripts/tools.sh.
+# Needs Node.js 24 and Docker. The other tools run from the images in scripts/tools.sh.
 .PHONY: install generate check test test-rules test-alertmanager validate-k8s validate-live ci playground-up playground-down
 
 install:
@@ -8,7 +7,6 @@ install:
 generate: install
 	npm run generate
 
-# Fails if a generated file differs from what the spec produces.
 check: install
 	npm run check
 
@@ -24,7 +22,7 @@ test-alertmanager:
 validate-k8s:
 	scripts/validate-k8s.sh
 
-# LIVE_BASE=../eks-gitops-platform/platform/live make validate-live also layers the existing live values.
+# Set LIVE_BASE=../eks-gitops-platform/platform/live to layer this on the real live values.
 validate-live: install
 	scripts/validate-live.sh
 

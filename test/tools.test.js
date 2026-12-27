@@ -1,5 +1,3 @@
-// Smoke test for the playground simulator: a fault switched on over HTTP shows up in its metrics
-// with the same names and labels the SLO rules select on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

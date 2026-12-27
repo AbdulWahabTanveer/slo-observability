@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-// Reads the prometheus and grafana charts as rendered with the live overlay (scripts/validate-live.sh)
-// and checks what the live box would actually load:
-// - the Prometheus ConfigMap has slo_rules.yml, rule_files lists it, and every listed file exists
-// - slo_rules.yml holds exactly the groups in rules/slo-rules.yml
-// - the chart's scrape configs and, when the base values were given, the existing rules survive
-// - the Grafana "default" provider ConfigMap has slo-overview.json equal to dashboards/slo-overview.json
-// It writes the Prometheus config files to .out/live/etc-config for promtool.
+// Called by validate-live.sh with the rendered charts. Checks what the live server would load, and
+// that adding the SLO values didn't drop anything that was there before.
 // Usage: node scripts/check-live.mjs <prometheus.yaml> <grafana.yaml> [--with-base]
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';

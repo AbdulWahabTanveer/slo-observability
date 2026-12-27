@@ -1,5 +1,4 @@
-// Unit tests for the generator: the spec is checked, thresholds are exact, and every output parses.
-// The rules themselves are tested by promtool (tests/rules); these tests cover the code that writes them.
+// Covers the code that writes the rules. The rules themselves are tested by promtool in tests/rules.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';

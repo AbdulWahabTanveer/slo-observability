@@ -1,6 +1,4 @@
-# For a cluster with the Prometheus Operator and the Grafana dashboard sidecar (kube-prometheus-stack):
-#   kubectl apply -k deploy/kubernetes     or point an Argo CD Application at this folder.
-# Both files are generated from slo/course-platform.yaml; this one is not.
+# For kube-prometheus-stack. The two resources are generated, this file isn't.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

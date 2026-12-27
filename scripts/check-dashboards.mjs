@@ -1,10 +1,6 @@
 #!/usr/bin/env node
-// Lints every dashboard in dashboards/ without a running Grafana:
-// - valid JSON with a uid, a title and panels
-// - every panel, query and variable uses the datasource uid "prometheus" (what both Grafanas provision)
-// - every slo:* series a query reads is recorded in rules/slo-rules.yml
-// - writes each query, with Grafana variables filled in, to .out/dashboard-queries.yml as a rule
-//   file, so `promtool check rules` can parse the PromQL (scripts/test-rules.sh does that).
+// Checks the dashboards without Grafana: datasource uids, and that every slo:* series a panel reads
+// is recorded. The queries are also written out as a rule file so promtool can parse them.
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';

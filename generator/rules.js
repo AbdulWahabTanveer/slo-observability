@@ -1,5 +1,3 @@
-// Turns the spec into Prometheus rule groups: one group per SLO, recording rules first, then alerts.
-//
 // Recorded series (all carry `slo` and `env`):
 //   slo:sli_requests:rate5m           eligible events per second
 //   slo:sli_errors:rate5m             bad events per second (0, not absent, when nothing failed)
@@ -7,13 +5,12 @@
 //   slo:error_budget_remaining:ratio  1 = untouched, 0 = spent, below 0 = overspent (over the period)
 //   slo:objective:ratio               the objective, so dashboards need no constants (no env label)
 //
-// Windows up to RAW_MAX are computed from the raw counters. Longer ones (1d, 3d, the 30d period)
-// average the recorded 5m rates, read every 5m (`[30d:5m]`), so the 5m windows tile the period:
-// one series per SLO and env and 8640 points for 30 days, instead of every raw series at full
-// resolution. That keeps long windows cheap on a small Prometheus. See docs/adr/0001.
+// Windows up to RAW_MAX read the raw counters. Longer ones average the recorded 5m rates every
+// 5m (`[30d:5m]`), which is 8640 points for 30 days on one series. The averages are taken of
+// errors and requests separately, so a busy hour counts for more than a quiet one.
 import { seconds, budgetOf, fill } from './spec.js';
 
-export const RAW_MAX = seconds('6h');
+const RAW_MAX = seconds('6h');
 
 const sel = (slo, extra = '') => `{slo="${slo.name}"${extra}}`;
 const num = (n) => String(Number(n.toPrecision(10)));
@@ -31,8 +28,7 @@ const indent = (text) => text.split('\n').map((l) => `  ${l}`).join('\n');
 function errorsQuery(slo, window) {
   const total = fill(slo.sli.total, window);
   if (slo.sli.good) return `clamp_min(\n  ${total}\n  -\n  ${fill(slo.sli.good, window)},\n  0\n)`;
-  // A counter labelled status="500" exists only after the first 500, so "no errors" would
-  // otherwise be "no data". `or 0 * total` keeps the ratio at 0 instead.
+  // status="500" has no series until the first 500, so without the fallback "no errors" is "no data".
   return `${fill(slo.sli.errors, window)}\nor\n0 * ${total}`;
 }
 

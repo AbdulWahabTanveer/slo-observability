@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Copies the generated live overlay into a checkout of eks-gitops-platform, or with --check only
-# reports whether the copies there are current (usable from that repo's CI).
-#   scripts/copy-to-platform.sh [--check] <path to eks-gitops-platform>
+# scripts/copy-to-platform.sh [--check] <path to eks-gitops-platform>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

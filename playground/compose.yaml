@@ -1,6 +1,4 @@
-# A local playground: the real rules, dashboards and Alertmanager routing, fed by a traffic simulator
-# you can break on purpose. `make playground-up`, then `node tools/burn/burn.mjs fast-burn`.
-# See docs/game-day.md. Ports are bound to 127.0.0.1 only.
+# See docs/game-day.md.
 name: slo-playground
 
 services:
@@ -38,7 +36,7 @@ services:
     depends_on: [sink]
 
   grafana:
-    image: grafana/grafana:12.3.1   # what the grafana chart 10.5.15 runs on the live box
+    image: grafana/grafana:12.3.1   # same version as the live server
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer

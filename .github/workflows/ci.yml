@@ -1,9 +1,5 @@
 name: ci
 
-# Every pull request and push proves the SLOs end to end: the spec generates exactly the committed
-# files, promtool parses the rules and runs the burn-rate unit tests, amtool checks the routing,
-# the Kubernetes manifests match their schemas, and the live overlay renders with the live box's charts.
-# The tool images are pinned in scripts/tools.sh, so CI and `make ci` run the same versions.
 on:
   pull_request:
   push:

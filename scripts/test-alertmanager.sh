@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Validates alertmanager/alertmanager.yml and checks that every line of alertmanager/routes.test
-# reaches exactly the receivers it names. Used by CI and `make test-alertmanager`. Needs Docker.
 set -euo pipefail
 # shellcheck source=scripts/tools.sh
 source "$(dirname "$0")/tools.sh"

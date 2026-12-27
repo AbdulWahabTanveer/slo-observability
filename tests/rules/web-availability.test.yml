@@ -1,4 +1,3 @@
-# promtool unit tests for the web availability SLO (99.5% at the ingress, budget 0.5%).
 # Traefik names a Kubernetes Ingress backend <namespace>-<service>-<port>@kubernetes; the SLI takes
 # env from the namespace (course-prod, course-dev) and must ignore the API's backend.
 rule_files: [../../rules/slo-rules.yml]

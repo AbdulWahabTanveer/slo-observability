@@ -1,4 +1,3 @@
-// Loads slo/*.yaml and rejects anything the rest of the generator would turn into a wrong rule.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
@@ -17,7 +16,7 @@ export function seconds(duration) {
   return Number(m[1]) * UNITS[m[2]];
 }
 
-// 99.9 -> 0.001 without the float noise of 1 - 0.999 (0.0010000000000000009).
+// Rounded because 1 - 0.999 is 0.0010000000000000009.
 export function budgetOf(objective) {
   return Number(((100 - objective) / 100).toPrecision(10));
 }

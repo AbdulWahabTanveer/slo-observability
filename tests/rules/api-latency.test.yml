@@ -1,6 +1,5 @@
-# promtool unit tests for the API latency SLO (99% of requests within 500 ms, budget 1%).
-# Same shape as api-availability.test.yml: three healthy days, then a change at T = 72h.
-# "Slow" requests land above the le="0.5" bucket: the count grows but the bucket does not.
+# Three healthy days, then a change at T = 72h. For slow requests the count grows but the
+# le="0.5" bucket doesn't.
 rule_files: [../../rules/slo-rules.yml]
 evaluation_interval: 1m
 

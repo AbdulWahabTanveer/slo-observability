@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Renders the live box's prometheus (31.3.1) and grafana (10.5.15) charts with the overlay files in
-# live/, the way Argo CD will, and checks the result: what Prometheus loads, what Grafana shows, and
-# that the manifests are valid. Used by CI and `make validate-live`. Needs Docker and Node.js.
-#
-# LIVE_BASE=<path to eks-gitops-platform>/platform/live also layers the existing prometheus.yaml and
-# grafana.yaml underneath, which proves the overlay does not drop anything already there.
+# Render the live server's charts with the files in live/, as Argo CD does, and check the result.
+# LIVE_BASE=<eks-gitops-platform>/platform/live puts the real live values underneath.
 set -euo pipefail
 # shellcheck source=scripts/tools.sh
 source "$(dirname "$0")/tools.sh"
@@ -35,7 +31,7 @@ helm template grafana grafana --repo https://grafana.github.io/helm-charts \
 
 node scripts/check-live.mjs "$OUT/prometheus.yaml" "$OUT/grafana.yaml" "${base_flag[@]}"
 
-# What the live Prometheus would load. --syntax-only skips the in-cluster service account files.
+# --syntax-only because the service account files only exist in the cluster.
 promtool check config --syntax-only "$OUT/etc-config/prometheus.yml"
 for f in "$OUT"/etc-config/*rules.yml; do promtool check rules "$f"; done
 

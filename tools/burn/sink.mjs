@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Stands in for the pager, chat, ticket and dead man's switch services in the playground: it accepts
-// Alertmanager webhooks and prints one JSON line per alert, so you can see who would have been told what.
+// Stands in for the pager, chat and ticket services: prints one line per alert it receives.
 import { createServer } from 'node:http';
 
 const PORT = Number(process.env.PORT ?? 9095);

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Checks the generated rules and runs every promtool unit test, then parses every dashboard query.
-# Used by CI and `make test-rules`. Needs Docker and Node.js.
 set -euo pipefail
 # shellcheck source=scripts/tools.sh
 source "$(dirname "$0")/tools.sh"
@@ -8,7 +6,7 @@ cd "$ROOT"
 
 promtool check rules rules/slo-rules.yml
 
-# Each file replays days of samples, so run them side by side and report each one.
+# Each file replays days of samples, so run them side by side.
 mkdir -p .out
 pids=() files=(tests/rules/*.test.yml)
 for f in "${files[@]}"; do
