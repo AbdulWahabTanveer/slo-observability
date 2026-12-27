@@ -1,119 +1,63 @@
 # slo-observability
 
-**Observability and SLOs as code** for a real service: objectives written once, generated into Prometheus recording rules, multi-window multi-burn-rate alerts, error budgets and Grafana dashboards, and every alert proven by unit tests in CI before it can page anyone.
+SLOs for a running service, written in one file. A small generator turns that file into Prometheus rules, burn-rate alerts and a Grafana dashboard, and the alerts are unit-tested before they can wake anyone up.
 
 [![ci](https://github.com/AbdulWahabTanveer/slo-observability/actions/workflows/ci.yml/badge.svg)](https://github.com/AbdulWahabTanveer/slo-observability/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-This is a reference project: a working example of how I set up SLOs and alerting for a team, not a product.
+**Live dashboard:** https://grafana.demos.bitsaway.com/d/slo-overview (no login)
 
-The service is the course platform from [eks-gitops-platform](https://github.com/AbdulWahabTanveer/eks-gitops-platform) (Next.js front end, Node.js API, Postgres), which already exports RED metrics. This repo adds the reliability layer on top, without changing the app.
+The service is the course site from [eks-gitops-platform](https://github.com/AbdulWahabTanveer/eks-gitops-platform). It already exported metrics, so nothing in the app had to change.
 
-## See it running
+| SLO | Target over 30 days | Measured at |
+|---|---|---|
+| API availability | 99.9% without a 5xx | the API |
+| API latency | 99% within 500 ms | the API |
+| Web availability | 99.5% without a 5xx | Traefik |
 
-| | |
-|---|---|
-| SLO dashboard on the live demo (read-only, no login) | https://grafana.demos.bitsaway.com/d/slo-overview |
-| The same on your machine, with faults you can inject | `make playground-up`, then `node tools/burn/burn.mjs fast-burn` ([game day](docs/game-day.md)) |
+The web one is measured at the ingress. When no pod is ready, no request reaches the app, so its own numbers go quiet and never turn red. The ingress still sees the 503s.
 
-## What it covers
+## Start with the tests
 
-| Area | How |
-|---|---|
-| SLOs as code | One spec, [`slo/course-platform.yaml`](slo/course-platform.yaml): API availability 99.9%, API latency 99% within 500 ms, web availability at the ingress 99.5%, per environment. A small generator writes everything else and CI fails on drift ([ADR 0001](docs/adr/0001-slos-as-code-generator.md)). |
-| SLIs | Good events over eligible events, from the API's own histogram and from Traefik at the edge, so requests no pod answered still count ([ADR 0002](docs/adr/0002-sli-choice.md)). |
-| Alerting | Google SRE workbook burn-rate alerts: page on 1h/5m at 14.4x or 6h/30m at 6x, ticket on 1d/2h at 3x or 3d/6h at 1x, plus a page when a production SLO goes blind ([ADR 0003](docs/adr/0003-burn-rate-windows.md)). |
-| Tests | 13 `promtool test rules` scenarios replaying days of synthetic traffic: healthy, fast burn, a short outage that clears, slow burn, dev isolated from prod, missing data. Plus generator unit tests and amtool route tests. |
-| Error budgets | Recorded remaining budget per SLO and environment, an [error budget policy](docs/error-budget-policy.md) that says what changes at 50%, 25% and 0%. |
-| Dashboards | Generated Grafana dashboard: budget remaining, burn rate per window against the alert lines, SLI over time with traffic, firing alerts. Every query is parsed by promtool and checked against the recorded series. |
-| Routing | [Alertmanager](alertmanager/alertmanager.yml): prod pages to the pager and chat, other environments to chat, slow burns to tickets, page-inhibits-ticket, dead man's switch. |
-| Runbooks | One per alert, linked from its `runbook_url` ([runbooks](docs/runbooks)). |
-| Deployment | Plain rule file, `PrometheusRule` and dashboard ConfigMap for kube-prometheus-stack (validated with kubeconform), and a zero-footprint overlay for the live k3s box ([live/](live/README.md), [ADR 0004](docs/adr/0004-live-footprint.md)). |
-| Logs and traces | How structured logs and OpenTelemetry traces fit with the metrics, and why the live box only runs metrics ([three pillars](docs/three-pillars.md)). |
+[`tests/rules/api-availability.test.yml`](tests/rules/api-availability.test.yml) replays days of fake traffic through the real rules and says who gets told what:
 
-## Ten-minute tour for reviewers
+- 20% errors: a page about seven minutes in.
+- A five-minute total outage: a page, which clears by itself, and a ticket that stays open.
+- 0.5% errors: nobody is woken, and a ticket opens after about 14 hours.
 
-1. [`slo/course-platform.yaml`](slo/course-platform.yaml): the whole policy in 90 lines.
-2. [`docs/slo-catalog.md`](docs/slo-catalog.md): what it means in numbers (generated).
-3. [`tests/rules/api-availability.test.yml`](tests/rules/api-availability.test.yml): what pages, what opens a ticket, and what stays quiet.
-4. [`rules/slo-rules.yml`](rules/slo-rules.yml): the generated rules, readable without the generator.
-5. [`alertmanager/alertmanager.yml`](alertmanager/alertmanager.yml) and its [route tests](alertmanager/routes.test).
-6. [`docs/runbooks/api-availability-burn.md`](docs/runbooks/api-availability-burn.md) and the [error budget policy](docs/error-budget-policy.md).
-7. [`docs/adr/`](docs/adr): the decisions and what they cost.
+It was the only way I'd trust these alerts. The thresholds look fine on paper whether or not they're right.
 
-## How it fits together
+## From objective to alert
 
 ```mermaid
 flowchart LR
   Spec[slo/course-platform.yaml] -->|npm run generate| Rules[rules/slo-rules.yml]
-  Spec --> Dash[dashboards/slo-overview.json]
-  Spec --> K8s[deploy/kubernetes<br/>PrometheusRule + ConfigMap]
-  Spec --> Live[live/<br/>chart value files]
-  Spec --> Cat[docs/slo-catalog.md]
-  Rules -->|promtool test rules| Tests[tests/rules]
-  API[course API<br/>http_request_duration_seconds] --> Prom[Prometheus]
-  Edge[Traefik<br/>traefik_service_requests_total] --> Prom
-  Rules --> Prom
-  Prom -->|slo:* series| Grafana
-  Prom -->|burn-rate alerts| AM[Alertmanager]
-  AM -->|prod page| Pager & Chat
+  Spec --> Dash[Grafana dashboard]
+  Spec --> K8s[PrometheusRule<br/>+ ConfigMap]
+  Spec --> Live[live/ chart values]
+  Rules --> Prom[Prometheus] --> AM[Alertmanager]
+  AM -->|page, prod| Pager
+  AM -->|page, other envs| Chat
   AM -->|ticket| Tickets
 ```
 
-What a recorded SLO looks like, for each SLO and environment:
+To change a target, edit the spec, run `npm run generate` and commit the result. CI fails if they don't match. Each alert carries a link to its [runbook](docs/runbooks).
 
-```
-slo:sli_requests:rate5m              eligible events per second
-slo:sli_errors:rate5m                bad events per second (0, not absent, when nothing failed)
-slo:sli_error:ratio_rate{5m..30d}    error ratio over 5m, 30m, 1h, 2h, 6h, 1d, 3d and the 30-day period
-slo:error_budget_remaining:ratio     1 = untouched, 0 = spent
-```
-
-Windows up to 6 hours read the raw counters; 1d, 3d and 30d average the recorded 5-minute rates, so a 30-day budget costs one series per SLO instead of a 30-day range over every raw series.
-
-## Repository layout
-
-```
-slo/                 The SLO spec: the only hand-written source of objectives and windows
-generator/           Node.js generator (one dependency) and its outputs list
-rules/               Generated Prometheus rule file
-dashboards/          Generated Grafana dashboard
-deploy/kubernetes/   Generated PrometheusRule and dashboard ConfigMap, plus a kustomization
-live/                Generated value files for the live k3s box's prometheus and grafana charts
-tests/rules/         promtool unit tests for every alert
-alertmanager/        Routing, inhibition and route tests
-tools/burn/          Traffic simulator, fault scenarios, notification sink, read-only load generator
-playground/          Docker Compose: simulator, Prometheus, Alertmanager, Grafana
-scripts/             What CI runs: rule tests, route tests, schema checks, live chart rendering
-docs/                ADRs, runbooks, error budget policy, catalog, game day, logs and traces
-```
-
-## Run the checks
-
-Needs Node.js 24 and Docker. promtool, amtool, kubeconform and helm run from pinned images ([`scripts/tools.sh`](scripts/tools.sh)), so nothing else needs installing.
+## Break it on your machine
 
 ```bash
-make ci                  # everything below
-make check               # generated files match the spec
-make test                # generator and simulator unit tests
-make test-rules          # promtool check + 13 rule unit test scenarios + dashboard query parsing
-make test-alertmanager   # amtool check-config + route tests
-make validate-k8s        # kubeconform on the PrometheusRule and ConfigMap
-make validate-live       # render the live box's charts with the overlay and check what they load
+make playground-up
+node tools/burn/burn.mjs fast-burn
 ```
 
-To change an objective: edit the spec, `npm run generate`, update the tests that move, commit both.
+Compose starts a traffic simulator, Prometheus, Alertmanager, Grafana and a stand-in for the pager. The first page arrives in two or three minutes. [More faults to try](docs/game-day.md).
 
-## Docs
+`make ci` runs every check. It needs Node 24 and Docker.
 
-- Decisions: [SLOs as code](docs/adr/0001-slos-as-code-generator.md) · [SLI choice](docs/adr/0002-sli-choice.md) · [Burn-rate windows](docs/adr/0003-burn-rate-windows.md) · [Live footprint](docs/adr/0004-live-footprint.md)
-- Runbooks: [API availability](docs/runbooks/api-availability-burn.md) · [API latency](docs/runbooks/api-latency-burn.md) · [Web availability](docs/runbooks/web-availability-burn.md) · [Signal missing](docs/runbooks/slo-signal-missing.md)
-- [SLO catalog](docs/slo-catalog.md) · [Error budget policy](docs/error-budget-policy.md) · [Game day](docs/game-day.md) · [Metrics, logs and traces](docs/three-pillars.md) · [Live overlay](live/README.md)
+## What the live one doesn't do
 
-## Contributing
+- It has no Alertmanager. The server is small and shared, so alerts show up on the dashboard and go nowhere else.
+- Prometheus there keeps two days of data. A panel that says "30d" really covers two.
+- The site gets little traffic, so one failed request moves the numbers a lot.
+- The generated files in `live/` are [copied to the other repo by hand](live/README.md).
 
-Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
-
-## License
-
-[MIT](LICENSE) © Abdul Wahab Tanveer
+[Decisions](docs/decisions.md) covers the burn-rate windows and why I didn't use Sloth. MIT licensed.
