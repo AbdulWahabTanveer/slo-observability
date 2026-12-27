@@ -1,6 +1,6 @@
 # slo-observability
 
-SLOs for a running service, written in one file. A small generator turns that file into Prometheus rules, burn-rate alerts and a Grafana dashboard, and the alerts are unit-tested before they can wake anyone up.
+SLOs for a running service, written in one file. A small generator turns that file into Prometheus rules, burn-rate alerts and a Grafana dashboard, and the alerts are unit-tested before they can wake anyone up. This is a reference implementation I built on my own, not client work.
 
 [![ci](https://github.com/AbdulWahabTanveer/slo-observability/actions/workflows/ci.yml/badge.svg)](https://github.com/AbdulWahabTanveer/slo-observability/actions/workflows/ci.yml)
 
